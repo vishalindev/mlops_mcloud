@@ -1,0 +1,3 @@
+mlflow>=2.14,<3
+PyYAML>=6.0
+# YOLOv5 runtime dependencies are installed from the official YOLOv5 requirements file during CI.

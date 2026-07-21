@@ -1,0 +1,66 @@
+stages:
+  - validate
+  - train
+
+variables:
+  PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
+  YOLOV5_REPO: "$CI_PROJECT_DIR/.cache/yolov5"
+  YOLOV5_REF: "v7.0"
+  MLFLOW_EXPERIMENT_NAME: "yolov5-gitlab"
+  DATA_YAML: "data/dataset.yaml"
+  EPOCHS: "50"
+  BATCH_SIZE: "16"
+  IMG_SIZE: "640"
+  WEIGHTS: "yolov5s.pt"
+
+cache:
+  key: "$CI_COMMIT_REF_SLUG"
+  paths:
+    - .cache/pip
+    - .cache/yolov5
+
+validate:
+  stage: validate
+  image: python:3.11-slim
+  script:
+    - pip install -r requirements.txt
+    - python -m py_compile scripts/train_yolov5_mlflow.py
+    - python scripts/train_yolov5_mlflow.py --dry-run --data "$DATA_YAML" --epochs 1 --batch-size 2 --img-size 320
+
+train_yolov5_mlflow:
+  stage: train
+  image: python:3.11-slim
+  needs: ["validate"]
+  before_script:
+    - apt-get update && apt-get install -y --no-install-recommends git libgl1 libglib2.0-0 && rm -rf /var/lib/apt/lists/*
+    - pip install -r requirements.txt
+    - |
+      if [ ! -d "$YOLOV5_REPO/.git" ]; then
+        git clone --branch "$YOLOV5_REF" --depth 1 https://github.com/ultralytics/yolov5.git "$YOLOV5_REPO"
+      else
+        git -C "$YOLOV5_REPO" fetch --depth 1 origin "$YOLOV5_REF"
+        git -C "$YOLOV5_REPO" checkout "$YOLOV5_REF"
+      fi
+    - pip install -r "$YOLOV5_REPO/requirements.txt"
+  script:
+    - >
+      python scripts/train_yolov5_mlflow.py
+      --yolov5-dir "$YOLOV5_REPO"
+      --data "$DATA_YAML"
+      --epochs "$EPOCHS"
+      --batch-size "$BATCH_SIZE"
+      --img-size "$IMG_SIZE"
+      --weights "$WEIGHTS"
+      --experiment-name "$MLFLOW_EXPERIMENT_NAME"
+      ${MLFLOW_REGISTERED_MODEL_NAME:+--registered-model-name "$MLFLOW_REGISTERED_MODEL_NAME"}
+  artifacts:
+    when: always
+    expire_in: 14 days
+    paths:
+      - runs/train/
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      when: manual
+    - if: '$CI_COMMIT_BRANCH'
+    - if: '$CI_COMMIT_TAG'
+    - if: '$CI_PIPELINE_SOURCE == "schedule"'

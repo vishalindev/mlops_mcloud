@@ -1,0 +1,8 @@
+# Replace these placeholder paths with your dataset locations.
+# YOLOv5 accepts local paths and supported remote dataset definitions.
+path: ../datasets/example
+train: images/train
+val: images/val
+
+names:
+  0: object
